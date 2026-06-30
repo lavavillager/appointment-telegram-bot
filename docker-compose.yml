@@ -1,0 +1,47 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: appointment_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-appointment}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-appointment}
+      POSTGRES_DB: ${POSTGRES_DB:-appointment}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-appointment}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    container_name: appointment_api
+    restart: unless-stopped
+    env_file: .env
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    command: uvicorn app.api.main:app --host 0.0.0.0 --port 8000
+
+  bot:
+    build: .
+    container_name: appointment_bot
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      RUN_SEED: "0"          # миграции/seed уже выполнит сервис api
+    depends_on:
+      db:
+        condition: service_healthy
+      api:
+        condition: service_started
+    command: python -m app.bot.main
+
+volumes:
+  pgdata:
